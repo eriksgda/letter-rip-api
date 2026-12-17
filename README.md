@@ -1,4 +1,4 @@
-# GuessCAT Game [API]
+# Letter Rip Game [API]
 
 ![status](https://img.shields.io/badge/status-in%20development-orange?sty)
 [![Portuguese](https://img.shields.io/badge/lang-pt-brightgreen?style=flat-square)](translations/README-ptBR.md)
@@ -31,7 +31,7 @@ A random word is selected, and the player has a number of attempts equal to the 
 
 1.  Clone the repository:
     ```bash
-    git clone https://github.com/eriksgda/API-guesscat.git
+    git clone https://github.com/eriksgda/letter-rip-api.git
     ```
 2. Start the database:
     ```bash
@@ -49,7 +49,7 @@ A random word is selected, and the player has a number of attempts equal to the 
 
 ### Authentication
 
-#### POST `cat/auth/register`
+#### POST `user/auth/register`
 - Registers a new user and returns a JWT token.
 - **Request Body:**
 
@@ -67,7 +67,7 @@ A random word is selected, and the player has a number of attempts equal to the 
 }
 ```
 
-#### POST `cat/auth/login`
+#### POST `user/auth/login`
 - Authenticates a user and returns a JWT token.
 - **Request Body:**
 
@@ -87,7 +87,7 @@ A random word is selected, and the player has a number of attempts equal to the 
 
 ### User Account
 
-#### PATCH `cat/account/update`
+#### PATCH `user/account/update`
 - Update user account.
 - **Requires JWT Token**
 - **Request Body:**
@@ -106,7 +106,7 @@ A random word is selected, and the player has a number of attempts equal to the 
 }
 ```
 
-#### DELETE `cat/account/delete`
+#### DELETE `user/account/delete`
 - Delete user account.
 - **Requires JWT Token**
 - **Response:**
@@ -117,7 +117,7 @@ A random word is selected, and the player has a number of attempts equal to the 
 }
 ```
 
-#### GET `cat/account/history`
+#### GET `user/account/history`
 - Retrieve all games from the user's match history.
 - **Requires JWT Token**
 - **Response:**

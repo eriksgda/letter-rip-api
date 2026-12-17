@@ -9,10 +9,10 @@
 		<relativePath/> <!-- lookup parent from a repository -->
 	</parent>
 	<groupId>com.eriksgda</groupId>
-	<artifactId>guessCat</artifactId>
+	<artifactId>letter-rip-api</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
-	<name>guessCat</name>
-	<description>Demo project for Spring Boot</description>
+	<name>letter-rip-api</name>
+	<description>REST API for the Letter Rip word game</description>
 	<url/>
 	<licenses>
 		<license/>

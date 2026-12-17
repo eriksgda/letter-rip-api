@@ -1,0 +1,213 @@
+package com.eriksgda.letterrip.services.implementations;
+
+import com.eriksgda.letterrip.exceptions.InvalidCredentialsException;
+import com.eriksgda.letterrip.exceptions.InvalidRefreshTokenException;
+import com.eriksgda.letterrip.exceptions.UserDoesNotExistException;
+import com.eriksgda.letterrip.exceptions.UsernameAlreadyExistException;
+import com.eriksgda.letterrip.infra.security.CustomUserDetails;
+import com.eriksgda.letterrip.infra.security.TokenService;
+import com.eriksgda.letterrip.model.user.*;
+import com.eriksgda.letterrip.model.user.dto.*;
+import com.eriksgda.letterrip.model.game.Game;
+import com.eriksgda.letterrip.model.game.dto.GameResponseDTO;
+import com.eriksgda.letterrip.model.game.dto.GameStatus;
+import com.eriksgda.letterrip.model.game.dto.MatchHistoryResponseDTO;
+import com.eriksgda.letterrip.repositories.UserRepository;
+import com.eriksgda.letterrip.services.UserService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+@Service
+public class UserServiceImpl implements UserService {
+
+    private static final UserRoles ROLE = UserRoles.USER;
+
+    private final UserRepository userRepository;
+
+    private final PasswordEncoder passwordEncoder;
+
+    private final AuthenticationManager authenticationManager;
+
+    private final TokenService tokenService;
+
+    @Autowired
+    public UserServiceImpl(UserRepository userRepository,
+                          PasswordEncoder passwordEncoder,
+                          AuthenticationManager authenticationManager,
+                          TokenService tokenService
+    ) {
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.authenticationManager = authenticationManager;
+        this.tokenService = tokenService;
+    }
+
+    @Override
+    public LoginResponseDTO create(RegisterAndLoginDTO data) {
+        if (this.userRepository.findByUsername(data.username()).isPresent()){
+            throw new UsernameAlreadyExistException();
+        }
+
+        String encryptedPassword = this.passwordEncoder.encode(data.password());
+
+        User newUser = User.builder()
+                .username(data.username())
+                .password(encryptedPassword)
+                .role(ROLE)
+                .build();
+
+        this.userRepository.save(newUser);
+
+        return this.authenticate(new RegisterAndLoginDTO(data.username(), data.password()));
+    }
+
+    @Override
+    public LoginResponseDTO authenticate(RegisterAndLoginDTO data) {
+        try {
+            var UsernameAndPassword = new UsernamePasswordAuthenticationToken(data.username(), data.password());
+            var auth = this.authenticationManager.authenticate(UsernameAndPassword);
+
+            CustomUserDetails userDetails = (CustomUserDetails) auth.getPrincipal();
+
+            var access_token = this.tokenService.generateToken(userDetails.getUser());
+            var refresh_token = this.tokenService.generateRefreshToken(userDetails.getUser());
+
+            return new LoginResponseDTO(access_token, refresh_token);
+        } catch (Exception e) {
+            throw new InvalidCredentialsException();
+        }
+    }
+
+    @Override
+    public LoginResponseDTO refreshToken(RefreshTokenDTO data) {
+        String username = this.tokenService.getUsernameFromRefreshToken(data.refresh_token());
+
+        if (username == null) throw new InvalidRefreshTokenException();
+
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(UserDoesNotExistException::new);
+
+        String access_token = this.tokenService.generateToken(user);
+        String refresh_token = this.tokenService.generateRefreshToken(user);
+
+        return new LoginResponseDTO(access_token, refresh_token);
+    }
+
+    @Override
+    public UpdateResponseDTO update(UpdateDTO data, UUID playerId) {
+        Optional<User> currentPlayer = this.userRepository.findById(playerId);
+
+        if (currentPlayer.isPresent()) {
+            if (this.userRepository.existsByUsername(data.newUsername())) {
+                throw new UsernameAlreadyExistException();
+            }
+            String encryptedPassword = this.passwordEncoder.encode(data.newPassword());
+
+            User playerToUpdate = currentPlayer.get();
+            playerToUpdate.setUsername(data.newUsername());
+            playerToUpdate.setPassword(encryptedPassword);
+
+            User user = this.userRepository.save(playerToUpdate);
+
+            String access_token = this.tokenService.generateToken(user);
+            String refresh_token = this.tokenService.generateRefreshToken(user);
+
+            return new UpdateResponseDTO("User updated successfully.", access_token, refresh_token);
+        }
+        throw new InvalidCredentialsException();
+    }
+
+    @Override
+    public DeleteResponseDTO delete(UUID playerId) {
+        Optional<User> currentPlayer = this.userRepository.findById(playerId);
+
+        if (currentPlayer.isPresent()) {
+            User playerToDelete = currentPlayer.get();
+            this.userRepository.delete(playerToDelete);
+
+            return new DeleteResponseDTO("User deleted successfully.");
+        }
+        throw new InvalidCredentialsException();
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public MatchHistoryResponseDTO getUserMatchHistory(UUID playerId) {
+        Optional<User> currentPlayer = this.userRepository.findById(playerId);
+
+        if (currentPlayer.isPresent()) {
+            List<GameResponseDTO> userGamesDTO = currentPlayer.get().getHistoric().stream()
+                    .map(GameResponseDTO::fromEntity).toList();
+
+            return new MatchHistoryResponseDTO(currentPlayer.get().getUsername(), userGamesDTO);
+        }
+
+        throw new InvalidCredentialsException();
+    }
+
+    @Override
+    public LeaderboardPageDTO getLeaderboard(Pageable pageable) {
+        Page<User> usersPage = this.userRepository.findAllByOrderByTotalPointsDesc(pageable);
+
+        List<LeaderboardDTO> leaderboard = usersPage.getContent().stream()
+                .map((user) -> {
+                    PlayerStatusDTO status = getPlayerStatus(user.getId());
+
+                    return LeaderboardDTO.build(user.getUsername(), user.getTotalPoints(), status);
+                }).toList();
+
+        PageDataDTO pagination = PageDataDTO.fromEntity(usersPage);
+
+        return new LeaderboardPageDTO(
+                pagination,
+                leaderboard
+        );
+    }
+
+
+    @Override
+    public PlayerStatusDTO getPlayerStatus(UUID playerId) {
+        User currentPlayer = this.userRepository.findById(playerId)
+                .orElseThrow(InvalidCredentialsException::new);
+
+        List<Game> games = currentPlayer.getHistoric();
+
+        int totalGames = games.size();
+        int wonGames = (int) games.stream().filter(game -> game.getStatus() == GameStatus.WIN).count();
+        int defeatedGames = totalGames - wonGames;
+        double winRate = totalGames > 0 ? Math.round((wonGames * 100.0 / totalGames) * 100.0) / 100.0 : 0.0;
+
+        Integer currentRanking = this.userRepository.countByTotalPointsGreaterThan(currentPlayer.getTotalPoints()) + 1;
+
+        Integer averageTriesPerGame = totalGames > 0 ? games.stream().mapToInt(Game::getTries).sum() / totalGames : 0;
+        Long bestScore = games.stream().mapToLong(Game::getPoints).max().orElse(0L);
+        LocalDateTime lastPlayedAt = totalGames > 0 ? games.getLast().getPlayedIn() : null;
+
+        return new PlayerStatusDTO(
+                currentPlayer.getUsername(),
+                currentPlayer.getTotalPoints(),
+                totalGames,
+                wonGames,
+                defeatedGames,
+                winRate,
+                currentRanking,
+                currentPlayer.getCreatedAt(),
+                averageTriesPerGame,
+                bestScore,
+                lastPlayedAt
+                );
+    }
+
+
+}

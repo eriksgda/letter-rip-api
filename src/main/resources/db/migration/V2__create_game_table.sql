@@ -6,5 +6,5 @@ CREATE TABLE games (
     status VARCHAR(12) NOT NULL,
     tries INT NOT NULL,
     played_in TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (player_id) REFERENCES cats(id) ON DELETE CASCADE
+    FOREIGN KEY (player_id) REFERENCES users(id) ON DELETE CASCADE
 );

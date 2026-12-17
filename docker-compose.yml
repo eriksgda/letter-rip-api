@@ -1,14 +1,14 @@
 
 services:
   postgres:
-    container_name: "guess_cat_db"
+    container_name: "letter_rip_db"
     image: postgres:16
     ports:
       - "5432:5432"
     environment:
       - "POSTGRES_USER=admin"
       - "POSTGRES_PASSWORD=admin"
-      - "POSTGRES_DB=guess_cat"
+      - "POSTGRES_DB=letter_rip"
     volumes:
       - pgdata:/var/lib/postgresql/data
 
