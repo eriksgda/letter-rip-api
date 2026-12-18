@@ -1,16 +1,20 @@
 package com.eriksgda.letterrip.services;
 
-import com.eriksgda.letterrip.model.game.dto.GameMatchDTO;
 import com.eriksgda.letterrip.model.game.dto.GameResponseDTO;
-import com.eriksgda.letterrip.model.game.dto.GameWordResponseDTO;
+import com.eriksgda.letterrip.model.game.dto.GameSessionResponseDTO;
+import com.eriksgda.letterrip.model.game.dto.GuessResultDTO;
 
-import java.io.IOException;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface GameService {
-    GameWordResponseDTO startNewGame(UUID playerId) throws IOException;
+    GameSessionResponseDTO startNewGame(UUID playerId);
 
-    GameResponseDTO registerGamePlayed(GameMatchDTO data, UUID playerId);
+    Optional<GameSessionResponseDTO> getActiveSession(UUID playerId);
 
-    boolean verifyGuess(String guess) throws IOException;
+    GameSessionResponseDTO getSession(UUID playerId, UUID sessionId);
+
+    GuessResultDTO submitGuess(UUID playerId, UUID sessionId, String guess);
+
+    GameResponseDTO giveUp(UUID playerId, UUID sessionId);
 }
