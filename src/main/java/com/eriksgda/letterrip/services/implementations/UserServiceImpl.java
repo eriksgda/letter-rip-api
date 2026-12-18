@@ -109,12 +109,13 @@ public class UserServiceImpl implements UserService {
         Optional<User> currentPlayer = this.userRepository.findById(playerId);
 
         if (currentPlayer.isPresent()) {
-            if (this.userRepository.existsByUsername(data.newUsername())) {
+            User playerToUpdate = currentPlayer.get();
+            if (!data.newUsername().equals(playerToUpdate.getUsername())
+                    && this.userRepository.existsByUsername(data.newUsername())) {
                 throw new UsernameAlreadyExistException();
             }
             String encryptedPassword = this.passwordEncoder.encode(data.newPassword());
 
-            User playerToUpdate = currentPlayer.get();
             playerToUpdate.setUsername(data.newUsername());
             playerToUpdate.setPassword(encryptedPassword);
 
