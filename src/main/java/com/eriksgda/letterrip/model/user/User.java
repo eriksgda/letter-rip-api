@@ -39,6 +39,34 @@ public class User {
     @Column(name="total_points" ,nullable = false)
     private Long totalPoints = 0L; //default
 
+    @Builder.Default
+    @Column(name = "wins_count", nullable = false)
+    private Long winsCount = 0L;
+
+    @Builder.Default
+    @Column(name = "first_try_wins_count", nullable = false)
+    private Long firstTryWinsCount = 0L;
+
+    @Builder.Default
+    @Column(name = "games_count", nullable = false)
+    private Long gamesCount = 0L;
+
+    @Builder.Default
+    @Column(name = "dailies_count", nullable = false)
+    private Long dailiesCount = 0L;
+
+    @Builder.Default
+    @Column(name = "longest_streak", nullable = false)
+    private Integer longestStreak = 0;
+
+    @Builder.Default
+    @Column(name = "max_word_length_won", nullable = false)
+    private Integer maxWordLengthWon = 0;
+
+    @Builder.Default
+    @Column(name = "won_lengths_mask", nullable = false)
+    private Integer wonLengthsMask = 0;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

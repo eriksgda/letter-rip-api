@@ -23,12 +23,14 @@ import com.eriksgda.letterrip.model.game.dto.GameStatus;
 import com.eriksgda.letterrip.model.game.dto.GuessLetterState;
 import com.eriksgda.letterrip.model.game.dto.GuessResultDTO;
 import com.eriksgda.letterrip.model.game.dto.SubmittedGuessDTO;
+import com.eriksgda.letterrip.model.achievement.dto.AchievementDTO;
 import com.eriksgda.letterrip.model.user.User;
 import com.eriksgda.letterrip.repositories.DailyBonusRepository;
 import com.eriksgda.letterrip.repositories.DailyChallengeRepository;
 import com.eriksgda.letterrip.repositories.GameRepository;
 import com.eriksgda.letterrip.repositories.GameSessionRepository;
 import com.eriksgda.letterrip.repositories.UserRepository;
+import com.eriksgda.letterrip.services.AchievementService;
 import com.eriksgda.letterrip.services.GameService;
 import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -70,6 +72,7 @@ public class GameServiceImpl implements GameService {
     private final GameSessionRepository gameSessionRepository;
     private final DailyChallengeRepository dailyChallengeRepository;
     private final DailyBonusRepository dailyBonusRepository;
+    private final AchievementService achievementService;
 
     @Value("${api.game.database.file}")
     private String file;
@@ -176,13 +179,15 @@ public class GameServiceImpl implements GameService {
             GameRepository gameRepository,
             GameSessionRepository gameSessionRepository,
             DailyChallengeRepository dailyChallengeRepository,
-            DailyBonusRepository dailyBonusRepository
+            DailyBonusRepository dailyBonusRepository,
+            AchievementService achievementService
     ) {
         this.userRepository = userRepository;
         this.gameRepository = gameRepository;
         this.gameSessionRepository = gameSessionRepository;
         this.dailyChallengeRepository = dailyChallengeRepository;
         this.dailyBonusRepository = dailyBonusRepository;
+        this.achievementService = achievementService;
         this.random = new Random();
     }
 
@@ -498,11 +503,13 @@ public class GameServiceImpl implements GameService {
         }
 
         player.setTotalPoints(player.getTotalPoints() + totalAdded);
-        this.userRepository.save(player);
+        List<AchievementDTO> newAchievements = this.achievementService.applyGameResult(player, savedGame);
 
         this.gameSessionRepository.delete(session);
 
-        return GameResponseDTO.fromEntity(savedGame).withBonuses(awardedBonuses);
+        return GameResponseDTO.fromEntity(savedGame)
+                .withBonuses(awardedBonuses)
+                .withNewAchievements(newAchievements);
     }
 
     private GameSessionResponseDTO toSessionResponse(GameSession session) {
