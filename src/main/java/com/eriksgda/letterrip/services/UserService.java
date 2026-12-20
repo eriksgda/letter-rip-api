@@ -13,6 +13,6 @@ public interface UserService {
     UpdateResponseDTO update(UpdateDTO data, UUID playerId);
     DeleteResponseDTO delete(UUID playerId);
 
-    MatchHistoryResponseDTO getUserMatchHistory(UUID playerId);
+    MatchHistoryResponseDTO getUserMatchHistory(UUID playerId, int page, int size);
     PlayerStatusDTO getPlayerStatus(UUID playerId);
 }

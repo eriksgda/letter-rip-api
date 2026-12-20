@@ -197,10 +197,11 @@ public class GameServiceImpl implements GameService {
         User player = this.userRepository.findById(playerId)
                 .orElseThrow(UserDoesNotExistException::new);
 
-        this.gameSessionRepository.findByPlayer_IdAndMode(playerId, GameMode.FREE).ifPresent(session -> {
-            this.gameSessionRepository.delete(session);
-            this.gameSessionRepository.flush();
-        });
+        Optional<GameSession> activeSession = this.gameSessionRepository
+                .findByPlayer_IdAndMode(playerId, GameMode.FREE);
+        if (activeSession.isPresent()) {
+            return toSessionResponse(activeSession.get());
+        }
 
         String word = pickRandomWord(playerId);
 

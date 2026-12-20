@@ -1,6 +1,7 @@
 package com.eriksgda.letterrip.services.implementations;
 
 import com.eriksgda.letterrip.exceptions.InvalidCredentialsException;
+import com.eriksgda.letterrip.exceptions.InvalidHistoryRequestException;
 import com.eriksgda.letterrip.exceptions.InvalidRefreshTokenException;
 import com.eriksgda.letterrip.exceptions.UserDoesNotExistException;
 import com.eriksgda.letterrip.exceptions.UsernameAlreadyExistException;
@@ -11,11 +12,18 @@ import com.eriksgda.letterrip.model.user.dto.*;
 import com.eriksgda.letterrip.model.game.Game;
 import com.eriksgda.letterrip.model.game.dto.GameResponseDTO;
 import com.eriksgda.letterrip.model.game.dto.GameStatus;
+import com.eriksgda.letterrip.model.game.dto.GuessDistributionDTO;
 import com.eriksgda.letterrip.model.game.dto.MatchHistoryResponseDTO;
+import com.eriksgda.letterrip.model.game.dto.MatchHistoryStatsDTO;
+import com.eriksgda.letterrip.repositories.GameRepository;
 import com.eriksgda.letterrip.repositories.UserRepository;
 import com.eriksgda.letterrip.services.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -28,16 +36,21 @@ import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 
 @Service
 public class UserServiceImpl implements UserService {
 
     private static final UserRoles ROLE = UserRoles.USER;
+    private static final int MAX_HISTORY_PAGE_SIZE = 50;
 
     private final UserRepository userRepository;
+
+    private final GameRepository gameRepository;
 
     private final PasswordEncoder passwordEncoder;
 
@@ -50,11 +63,13 @@ public class UserServiceImpl implements UserService {
 
     @Autowired
     public UserServiceImpl(UserRepository userRepository,
+                          GameRepository gameRepository,
                           PasswordEncoder passwordEncoder,
                           AuthenticationManager authenticationManager,
                           TokenService tokenService
     ) {
         this.userRepository = userRepository;
+        this.gameRepository = gameRepository;
         this.passwordEncoder = passwordEncoder;
         this.authenticationManager = authenticationManager;
         this.tokenService = tokenService;
@@ -151,17 +166,64 @@ public class UserServiceImpl implements UserService {
 
     @Transactional(readOnly = true)
     @Override
-    public MatchHistoryResponseDTO getUserMatchHistory(UUID playerId) {
-        Optional<User> currentPlayer = this.userRepository.findById(playerId);
-
-        if (currentPlayer.isPresent()) {
-            List<GameResponseDTO> userGamesDTO = currentPlayer.get().getHistoric().stream()
-                    .map(GameResponseDTO::fromEntity).toList();
-
-            return new MatchHistoryResponseDTO(currentPlayer.get().getUsername(), userGamesDTO);
+    public MatchHistoryResponseDTO getUserMatchHistory(UUID playerId, int page, int size) {
+        if (page < 0) {
+            throw new InvalidHistoryRequestException("Invalid page.");
+        }
+        if (size < 1 || size > MAX_HISTORY_PAGE_SIZE) {
+            throw new InvalidHistoryRequestException("Invalid page size.");
         }
 
-        throw new InvalidCredentialsException();
+        User currentPlayer = this.userRepository.findById(playerId)
+                .orElseThrow(InvalidCredentialsException::new);
+
+        Pageable pageable = PageRequest.of(
+                page,
+                size,
+                Sort.by(Sort.Order.desc("playedIn"), Sort.Order.desc("id"))
+        );
+        Page<Game> gamePage = this.gameRepository.findByPlayer_Id(playerId, pageable);
+        List<GameResponseDTO> userGamesDTO = gamePage.getContent().stream()
+                .map(GameResponseDTO::fromEntity)
+                .toList();
+
+        List<Game> allGames = this.gameRepository.findAllByPlayer_Id(playerId);
+        long totalGames = allGames.size();
+        long wins = allGames.stream()
+                .filter(game -> game.getStatus() == GameStatus.WIN)
+                .count();
+        long losses = totalGames - wins;
+        int winRate = totalGames > 0 ? (int) Math.round(wins * 100.0 / totalGames) : 0;
+        long totalPoints = allGames.stream()
+                .mapToLong(game -> game.getPoints() != null ? game.getPoints() : 0L)
+                .sum();
+
+        Map<Integer, Long> distributionCounts = new TreeMap<>();
+        for (Game game : allGames) {
+            if (game.getStatus() == GameStatus.WIN) {
+                int tries = game.getTries() != null ? Math.max(1, game.getTries()) : 1;
+                distributionCounts.merge(tries, 1L, Long::sum);
+            }
+        }
+        List<GuessDistributionDTO> distribution = distributionCounts.entrySet().stream()
+                .map(entry -> new GuessDistributionDTO(entry.getKey(), entry.getValue()))
+                .toList();
+
+        MatchHistoryStatsDTO stats = new MatchHistoryStatsDTO(
+                totalGames,
+                wins,
+                losses,
+                winRate,
+                totalPoints,
+                distribution
+        );
+
+        return new MatchHistoryResponseDTO(
+                currentPlayer.getUsername(),
+                PageDataDTO.of(page, size, gamePage.getTotalElements()),
+                stats,
+                userGamesDTO
+        );
     }
 
     private int calculateCurrentStreak(Set<LocalDate> winDates, ZoneId zone) {

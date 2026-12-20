@@ -3,6 +3,8 @@ package com.eriksgda.letterrip.repositories;
 import com.eriksgda.letterrip.model.game.Game;
 import com.eriksgda.letterrip.model.game.GameMode;
 import com.eriksgda.letterrip.model.game.dto.GameStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -28,6 +30,8 @@ public interface GameRepository extends JpaRepository<Game, UUID> {
     List<Game> findByPlayer_IdAndModeAndChallengeDate(UUID playerId, GameMode mode, LocalDate challengeDate);
 
     List<Game> findAllByPlayer_Id(UUID playerId);
+
+    Page<Game> findByPlayer_Id(UUID playerId, Pageable pageable);
 
     List<Game> findByPlayer_IdAndStatus(UUID playerId, GameStatus status);
 

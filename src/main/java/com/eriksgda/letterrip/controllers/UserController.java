@@ -1,6 +1,7 @@
 package com.eriksgda.letterrip.controllers;
 
 import com.eriksgda.letterrip.exceptions.InvalidCredentialsException;
+import com.eriksgda.letterrip.exceptions.InvalidHistoryRequestException;
 import com.eriksgda.letterrip.exceptions.InvalidRefreshTokenException;
 import com.eriksgda.letterrip.exceptions.UserDoesNotExistException;
 import com.eriksgda.letterrip.exceptions.UsernameAlreadyExistException;
@@ -99,13 +100,18 @@ public class UserController {
     }
 
     @GetMapping("account/history")
-    public ResponseEntity<?> getMatchHistory() {
+    public ResponseEntity<?> getMatchHistory(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size
+    ) {
         try {
             CustomUserDetails currentPlayer = (CustomUserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
             UUID playerId = currentPlayer.getUser().getId();
 
-            MatchHistoryResponseDTO response = this.userService.getUserMatchHistory(playerId);
+            MatchHistoryResponseDTO response = this.userService.getUserMatchHistory(playerId, page, size);
             return ResponseEntity.ok().body(response);
+        } catch (InvalidHistoryRequestException exception) {
+            return ResponseEntity.badRequest().body(exception.getMessage());
         } catch (InvalidCredentialsException exception) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(exception.getMessage());
         }  catch (Exception exception) {
