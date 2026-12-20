@@ -13,7 +13,9 @@ public record PlayerStatusDTO(
         LocalDateTime memberSince,
         Integer averageTriesPerGame,
         Long bestScore,
-        LocalDateTime lastPlayedAt
+        LocalDateTime lastPlayedAt,
+        Integer currentStreak,
+        Integer longestStreak
 ) {
 
 }

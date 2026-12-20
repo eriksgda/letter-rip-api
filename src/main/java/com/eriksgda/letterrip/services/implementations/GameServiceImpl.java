@@ -233,6 +233,11 @@ public class GameServiceImpl implements GameService {
                 .build();
 
         Game savedGame = this.gameRepository.saveAndFlush(game);
+
+        User player = session.getPlayer();
+        player.setTotalPoints(player.getTotalPoints() + points);
+        this.userRepository.save(player);
+
         this.gameSessionRepository.delete(session);
 
         return GameResponseDTO.fromEntity(savedGame);
@@ -252,18 +257,20 @@ public class GameServiceImpl implements GameService {
     }
 
     private Long generatePoints(Integer guessesLength, Integer tries, Integer wordLength, GameStatus status) {
-        long basePoints = wordLength * 10L;
+        long basePoints = wordLength * 25L;
 
         long difficultyBonus = (wordLength < 4 || wordLength > 12) ? 300L : 0L;
 
         long totalPoints = basePoints + difficultyBonus;
 
         if (status == GameStatus.WIN) {
+            totalPoints += basePoints;
+
             int remainingGuesses = guessesLength - tries;
             if (remainingGuesses > 0) {
-                long efficiencyBonus = (long) (basePoints * (remainingGuesses / (double) guessesLength) * 1.5);
+                long efficiencyBonus = Math.round(basePoints * (remainingGuesses / (double) guessesLength) * 3.0);
 
-                return totalPoints + efficiencyBonus;
+                totalPoints += efficiencyBonus;
             }
         }
         return totalPoints;

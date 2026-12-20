@@ -23,9 +23,12 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -177,6 +180,47 @@ public class UserServiceImpl implements UserService {
     }
 
 
+    private int calculateCurrentStreak(Set<LocalDate> winDates) {
+        if (winDates.isEmpty()) {
+            return 0;
+        }
+
+        LocalDate date = LocalDate.now();
+        if (!winDates.contains(date)) {
+            date = date.minusDays(1);
+            if (!winDates.contains(date)) {
+                return 0;
+            }
+        }
+
+        int streak = 0;
+        while (winDates.contains(date)) {
+            streak++;
+            date = date.minusDays(1);
+        }
+        return streak;
+    }
+
+    private int calculateLongestStreak(Set<LocalDate> winDates) {
+        if (winDates.isEmpty()) {
+            return 0;
+        }
+
+        List<LocalDate> sortedDates = winDates.stream().sorted().toList();
+        int longest = 1;
+        int current = 1;
+
+        for (int i = 1; i < sortedDates.size(); i++) {
+            if (sortedDates.get(i).equals(sortedDates.get(i - 1).plusDays(1))) {
+                current++;
+            } else {
+                current = 1;
+            }
+            longest = Math.max(longest, current);
+        }
+        return longest;
+    }
+
     @Override
     public PlayerStatusDTO getPlayerStatus(UUID playerId) {
         User currentPlayer = this.userRepository.findById(playerId)
@@ -187,7 +231,16 @@ public class UserServiceImpl implements UserService {
         int totalGames = games.size();
         int wonGames = (int) games.stream().filter(game -> game.getStatus() == GameStatus.WIN).count();
         int defeatedGames = totalGames - wonGames;
-        double winRate = totalGames > 0 ? Math.round((wonGames * 100.0 / totalGames) * 100.0) / 100.0 : 0.0;
+        double winRate = totalGames > 0 ? Math.round(wonGames * 100.0 / totalGames) : 0.0;
+
+        Set<LocalDate> winDates = new HashSet<>();
+        for (Game game : games) {
+            if (game.getStatus() == GameStatus.WIN && game.getPlayedIn() != null) {
+                winDates.add(game.getPlayedIn().toLocalDate());
+            }
+        }
+        int currentStreak = calculateCurrentStreak(winDates);
+        int longestStreak = calculateLongestStreak(winDates);
 
         Integer currentRanking = this.userRepository.countByTotalPointsGreaterThan(currentPlayer.getTotalPoints()) + 1;
 
@@ -206,7 +259,9 @@ public class UserServiceImpl implements UserService {
                 currentPlayer.getCreatedAt(),
                 averageTriesPerGame,
                 bestScore,
-                lastPlayedAt
+                lastPlayedAt,
+                currentStreak,
+                longestStreak
                 );
     }
 
