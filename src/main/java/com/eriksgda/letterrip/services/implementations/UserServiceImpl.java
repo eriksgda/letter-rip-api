@@ -15,6 +15,7 @@ import com.eriksgda.letterrip.model.game.dto.MatchHistoryResponseDTO;
 import com.eriksgda.letterrip.repositories.UserRepository;
 import com.eriksgda.letterrip.services.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -25,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -43,6 +45,9 @@ public class UserServiceImpl implements UserService {
     private final AuthenticationManager authenticationManager;
 
     private final TokenService tokenService;
+
+    @Value("${api.game.daily.zone:America/Sao_Paulo}")
+    private String gameZone;
 
     @Autowired
     public UserServiceImpl(UserRepository userRepository,
@@ -180,12 +185,12 @@ public class UserServiceImpl implements UserService {
     }
 
 
-    private int calculateCurrentStreak(Set<LocalDate> winDates) {
+    private int calculateCurrentStreak(Set<LocalDate> winDates, ZoneId zone) {
         if (winDates.isEmpty()) {
             return 0;
         }
 
-        LocalDate date = LocalDate.now();
+        LocalDate date = LocalDate.now(zone);
         if (!winDates.contains(date)) {
             date = date.minusDays(1);
             if (!winDates.contains(date)) {
@@ -234,12 +239,16 @@ public class UserServiceImpl implements UserService {
         double winRate = totalGames > 0 ? Math.round(wonGames * 100.0 / totalGames) : 0.0;
 
         Set<LocalDate> winDates = new HashSet<>();
+        ZoneId zone = ZoneId.of(this.gameZone);
         for (Game game : games) {
             if (game.getStatus() == GameStatus.WIN && game.getPlayedIn() != null) {
-                winDates.add(game.getPlayedIn().toLocalDate());
+                winDates.add(game.getPlayedIn()
+                        .atZone(ZoneId.systemDefault())
+                        .withZoneSameInstant(zone)
+                        .toLocalDate());
             }
         }
-        int currentStreak = calculateCurrentStreak(winDates);
+        int currentStreak = calculateCurrentStreak(winDates, zone);
         int longestStreak = calculateLongestStreak(winDates);
 
         Integer currentRanking = this.userRepository.countByTotalPointsGreaterThan(currentPlayer.getTotalPoints()) + 1;

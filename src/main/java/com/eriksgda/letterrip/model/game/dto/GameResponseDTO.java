@@ -1,7 +1,9 @@
 package com.eriksgda.letterrip.model.game.dto;
 
 import com.eriksgda.letterrip.model.game.Game;
+import com.eriksgda.letterrip.model.game.GameMode;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -13,7 +15,11 @@ public record GameResponseDTO(
         GameStatus status,
         Integer tries,
         List<String> guesses,
-        LocalDateTime playedIn
+        LocalDateTime playedIn,
+        GameMode mode,
+        LocalDate challengeDate,
+        Integer challengeLength,
+        List<DailyBonusAwardDTO> bonuses
 ) {
     public static GameResponseDTO fromEntity(Game game) {
         return new GameResponseDTO(
@@ -23,7 +29,27 @@ public record GameResponseDTO(
                 game.getStatus(),
                 game.getTries(),
                 game.getGuesses(),
-                game.getPlayedIn()
+                game.getPlayedIn(),
+                game.getMode() != null ? game.getMode() : GameMode.FREE,
+                game.getChallengeDate(),
+                game.getChallengeLength(),
+                List.of()
+        );
+    }
+
+    public GameResponseDTO withBonuses(List<DailyBonusAwardDTO> awardedBonuses) {
+        return new GameResponseDTO(
+                this.id,
+                this.word,
+                this.points,
+                this.status,
+                this.tries,
+                this.guesses,
+                this.playedIn,
+                this.mode,
+                this.challengeDate,
+                this.challengeLength,
+                awardedBonuses == null ? List.of() : List.copyOf(awardedBonuses)
         );
     }
 }

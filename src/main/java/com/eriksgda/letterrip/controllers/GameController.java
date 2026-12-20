@@ -1,8 +1,11 @@
 package com.eriksgda.letterrip.controllers;
 
+import com.eriksgda.letterrip.exceptions.DailyChallengeAlreadyPlayedException;
+import com.eriksgda.letterrip.exceptions.DailyChallengeNotFoundException;
 import com.eriksgda.letterrip.exceptions.GameSessionNotFoundException;
 import com.eriksgda.letterrip.exceptions.InvalidGuessException;
 import com.eriksgda.letterrip.infra.security.CustomUserDetails;
+import com.eriksgda.letterrip.model.game.dto.DailyOverviewDTO;
 import com.eriksgda.letterrip.model.game.dto.GameResponseDTO;
 import com.eriksgda.letterrip.model.game.dto.GameSessionResponseDTO;
 import com.eriksgda.letterrip.model.game.dto.GuessRequestDTO;
@@ -81,6 +84,30 @@ public class GameController {
             return ResponseEntity.ok(result);
         } catch (GameSessionNotFoundException exception) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(exception.getMessage());
+        } catch (Exception exception) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error.");
+        }
+    }
+
+    @GetMapping("/daily")
+    public ResponseEntity<?> getDailyOverview() {
+        try {
+            DailyOverviewDTO overview = this.gameService.getDailyOverview(currentPlayerId());
+            return ResponseEntity.ok(overview);
+        } catch (Exception exception) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error.");
+        }
+    }
+
+    @PostMapping("/daily/{length}/start")
+    public ResponseEntity<?> startDailyChallenge(@PathVariable int length) {
+        try {
+            GameSessionResponseDTO session = this.gameService.startDailyChallenge(currentPlayerId(), length);
+            return ResponseEntity.ok(session);
+        } catch (DailyChallengeNotFoundException exception) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(exception.getMessage());
+        } catch (DailyChallengeAlreadyPlayedException exception) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(exception.getMessage());
         } catch (Exception exception) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error.");
         }

@@ -5,6 +5,7 @@ import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -40,4 +41,15 @@ public class GameSession {
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
+
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private GameMode mode = GameMode.FREE;
+
+    @Column(name = "challenge_date")
+    private LocalDate challengeDate;
+
+    @Column(name = "challenge_length")
+    private Integer challengeLength;
 }
