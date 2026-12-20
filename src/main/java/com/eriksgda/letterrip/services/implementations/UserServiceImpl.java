@@ -1,5 +1,6 @@
 package com.eriksgda.letterrip.services.implementations;
 
+import com.eriksgda.letterrip.exceptions.GameNotFoundException;
 import com.eriksgda.letterrip.exceptions.InvalidCredentialsException;
 import com.eriksgda.letterrip.exceptions.InvalidHistoryRequestException;
 import com.eriksgda.letterrip.exceptions.InvalidRefreshTokenException;
@@ -10,13 +11,17 @@ import com.eriksgda.letterrip.infra.security.TokenService;
 import com.eriksgda.letterrip.model.user.*;
 import com.eriksgda.letterrip.model.user.dto.*;
 import com.eriksgda.letterrip.model.game.Game;
+import com.eriksgda.letterrip.model.game.GameMode;
 import com.eriksgda.letterrip.model.game.dto.GameResponseDTO;
 import com.eriksgda.letterrip.model.game.dto.GameStatus;
 import com.eriksgda.letterrip.model.game.dto.GuessDistributionDTO;
+import com.eriksgda.letterrip.model.game.dto.MatchDetailResponseDTO;
 import com.eriksgda.letterrip.model.game.dto.MatchHistoryResponseDTO;
 import com.eriksgda.letterrip.model.game.dto.MatchHistoryStatsDTO;
+import com.eriksgda.letterrip.model.game.dto.SubmittedGuessDTO;
 import com.eriksgda.letterrip.repositories.GameRepository;
 import com.eriksgda.letterrip.repositories.UserRepository;
+import com.eriksgda.letterrip.services.GuessEvaluator;
 import com.eriksgda.letterrip.services.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -223,6 +228,35 @@ public class UserServiceImpl implements UserService {
                 PageDataDTO.of(page, size, gamePage.getTotalElements()),
                 stats,
                 userGamesDTO
+        );
+    }
+
+    @Transactional(readOnly = true)
+    @Override
+    public MatchDetailResponseDTO getMatchDetail(UUID playerId, UUID gameId) {
+        Game game = this.gameRepository.findByIdAndPlayer_Id(gameId, playerId)
+                .orElseThrow(GameNotFoundException::new);
+
+        List<SubmittedGuessDTO> guesses = game.getGuesses() == null
+                ? List.of()
+                : game.getGuesses().stream()
+                        .map(guess -> new SubmittedGuessDTO(
+                                guess,
+                                GuessEvaluator.evaluate(game.getWord(), guess)
+                        ))
+                        .toList();
+
+        return new MatchDetailResponseDTO(
+                game.getId(),
+                game.getWord(),
+                game.getStatus(),
+                game.getTries(),
+                game.getPoints(),
+                game.getPlayedIn(),
+                game.getMode() != null ? game.getMode() : GameMode.FREE,
+                game.getChallengeDate(),
+                game.getChallengeLength(),
+                guesses
         );
     }
 

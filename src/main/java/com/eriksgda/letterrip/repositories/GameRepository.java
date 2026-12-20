@@ -35,6 +35,8 @@ public interface GameRepository extends JpaRepository<Game, UUID> {
 
     List<Game> findByPlayer_IdAndStatus(UUID playerId, GameStatus status);
 
+    Optional<Game> findByIdAndPlayer_Id(UUID id, UUID playerId);
+
     Optional<Game> findByPlayer_IdAndModeAndChallengeDateAndChallengeLength(
             UUID playerId,
             GameMode mode,

@@ -32,6 +32,8 @@ import com.eriksgda.letterrip.repositories.GameSessionRepository;
 import com.eriksgda.letterrip.repositories.UserRepository;
 import com.eriksgda.letterrip.services.AchievementService;
 import com.eriksgda.letterrip.services.GameService;
+import com.eriksgda.letterrip.services.GameWordBank;
+import com.eriksgda.letterrip.services.GuessEvaluator;
 import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -73,9 +75,7 @@ public class GameServiceImpl implements GameService {
     private final DailyChallengeRepository dailyChallengeRepository;
     private final DailyBonusRepository dailyBonusRepository;
     private final AchievementService achievementService;
-
-    @Value("${api.game.database.file}")
-    private String file;
+    private final GameWordBank wordBank;
 
     @Value("${api.game.daily.word-file:daily_words_pt.txt}")
     private String dailyWordFile;
@@ -89,8 +89,6 @@ public class GameServiceImpl implements GameService {
     @Value("${api.game.daily.start-date:2026-12-20}")
     private String dailyStartDateRaw;
 
-    private List<String> words;
-    private Set<String> wordSet;
     private List<Integer> dailyLengths;
     private Map<Integer, List<String>> dailyWordPools;
     private ZoneId gameZone;
@@ -98,26 +96,6 @@ public class GameServiceImpl implements GameService {
 
     @PostConstruct
     public void loadWords() throws IOException {
-        InputStream inputStream = getClass().getClassLoader().getResourceAsStream(file);
-
-        if (inputStream == null) {
-            throw new IOException("File does not exist: " + file);
-        }
-
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream))) {
-            List<String> lines = reader.lines()
-                    .map(String::trim)
-                    .map(String::toLowerCase)
-                    .filter(line -> !line.isEmpty())
-                    .toList();
-
-            if (lines.isEmpty()) {
-                throw new FileIsEmptyException();
-            }
-            this.words = lines;
-            this.wordSet = new HashSet<>(lines);
-        }
-
         this.dailyLengths = Arrays.stream(this.dailyLengthsRaw.split(","))
                 .map(String::trim)
                 .filter(value -> !value.isEmpty())
@@ -156,7 +134,7 @@ public class GameServiceImpl implements GameService {
                     .filter(line -> !line.isEmpty() && !line.startsWith("#"))
                     .distinct()
                     .forEach(word -> {
-                        if (wordSet.contains(word) && word.matches("[a-z]+")) {
+                        if (wordBank.contains(word) && word.matches("[a-z]+")) {
                             pools.computeIfAbsent(word.length(), key -> new ArrayList<>()).add(word);
                         }
                     });
@@ -180,7 +158,8 @@ public class GameServiceImpl implements GameService {
             GameSessionRepository gameSessionRepository,
             DailyChallengeRepository dailyChallengeRepository,
             DailyBonusRepository dailyBonusRepository,
-            AchievementService achievementService
+            AchievementService achievementService,
+            GameWordBank wordBank
     ) {
         this.userRepository = userRepository;
         this.gameRepository = gameRepository;
@@ -188,6 +167,7 @@ public class GameServiceImpl implements GameService {
         this.dailyChallengeRepository = dailyChallengeRepository;
         this.dailyBonusRepository = dailyBonusRepository;
         this.achievementService = achievementService;
+        this.wordBank = wordBank;
         this.random = new Random();
     }
 
@@ -238,9 +218,9 @@ public class GameServiceImpl implements GameService {
                 .orElseThrow(GameSessionNotFoundException::new);
 
         int wordLength = session.getWord().length();
-        String guess = normalizeGuess(rawGuess, wordLength);
+        String guess = this.wordBank.normalizeGuess(rawGuess, wordLength);
 
-        if (!this.wordSet.contains(guess)) {
+        if (!this.wordBank.contains(guess)) {
             throw new InvalidGuessException();
         }
 
@@ -395,6 +375,7 @@ public class GameServiceImpl implements GameService {
     }
 
     private String pickRandomWord(UUID playerId) {
+        List<String> words = this.wordBank.getWords();
         String word;
         boolean notPlayable;
 
@@ -407,48 +388,8 @@ public class GameServiceImpl implements GameService {
         return word;
     }
 
-    private String normalizeGuess(String rawGuess, int expectedLength) {
-        if (rawGuess == null) {
-            throw new InvalidGuessException();
-        }
-
-        String guess = rawGuess.trim().toLowerCase();
-        if (guess.length() != expectedLength || !guess.matches("[a-z]+")) {
-            throw new InvalidGuessException();
-        }
-
-        return guess;
-    }
-
     private List<GuessLetterState> evaluateGuess(String word, String guess) {
-        char[] wordChars = word.toCharArray();
-        char[] guessChars = guess.toCharArray();
-        GuessLetterState[] states = new GuessLetterState[guess.length()];
-        Arrays.fill(states, GuessLetterState.WRONG);
-
-        for (int i = 0; i < guess.length(); i++) {
-            if (guessChars[i] == wordChars[i]) {
-                states[i] = GuessLetterState.CORRECT;
-                wordChars[i] = 0;
-                guessChars[i] = 0;
-            }
-        }
-
-        for (int i = 0; i < guess.length(); i++) {
-            if (guessChars[i] == 0) {
-                continue;
-            }
-
-            for (int j = 0; j < wordChars.length; j++) {
-                if (wordChars[j] != 0 && wordChars[j] == guessChars[i]) {
-                    states[i] = GuessLetterState.PARTIAL_CORRECT;
-                    wordChars[j] = 0;
-                    break;
-                }
-            }
-        }
-
-        return Arrays.asList(states);
+        return GuessEvaluator.evaluate(word, guess);
     }
 
     private GameResponseDTO finishGame(GameSession session, GameStatus status) {

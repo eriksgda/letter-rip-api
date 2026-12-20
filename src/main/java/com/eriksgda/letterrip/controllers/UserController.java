@@ -1,5 +1,6 @@
 package com.eriksgda.letterrip.controllers;
 
+import com.eriksgda.letterrip.exceptions.GameNotFoundException;
 import com.eriksgda.letterrip.exceptions.InvalidCredentialsException;
 import com.eriksgda.letterrip.exceptions.InvalidHistoryRequestException;
 import com.eriksgda.letterrip.exceptions.InvalidRefreshTokenException;
@@ -7,6 +8,7 @@ import com.eriksgda.letterrip.exceptions.UserDoesNotExistException;
 import com.eriksgda.letterrip.exceptions.UsernameAlreadyExistException;
 import com.eriksgda.letterrip.infra.security.CustomUserDetails;
 import com.eriksgda.letterrip.model.user.dto.*;
+import com.eriksgda.letterrip.model.game.dto.MatchDetailResponseDTO;
 import com.eriksgda.letterrip.model.game.dto.MatchHistoryResponseDTO;
 import com.eriksgda.letterrip.services.UserService;
 import jakarta.validation.Valid;
@@ -115,6 +117,23 @@ public class UserController {
         } catch (InvalidCredentialsException exception) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(exception.getMessage());
         }  catch (Exception exception) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error");
+        }
+    }
+
+    @GetMapping("account/history/{gameId}")
+    public ResponseEntity<?> getMatchDetail(@PathVariable UUID gameId) {
+        try {
+            CustomUserDetails currentPlayer = (CustomUserDetails) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+            UUID playerId = currentPlayer.getUser().getId();
+
+            MatchDetailResponseDTO response = this.userService.getMatchDetail(playerId, gameId);
+            return ResponseEntity.ok().body(response);
+        } catch (GameNotFoundException exception) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(exception.getMessage());
+        } catch (InvalidCredentialsException exception) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(exception.getMessage());
+        } catch (Exception exception) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error");
         }
     }

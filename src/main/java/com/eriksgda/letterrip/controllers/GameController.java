@@ -11,6 +11,7 @@ import com.eriksgda.letterrip.model.game.dto.GameSessionResponseDTO;
 import com.eriksgda.letterrip.model.game.dto.GuessRequestDTO;
 import com.eriksgda.letterrip.model.game.dto.GuessResultDTO;
 import com.eriksgda.letterrip.services.GameService;
+import com.eriksgda.letterrip.services.GuestGameService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -25,10 +26,12 @@ import java.util.UUID;
 public class GameController {
 
     private final GameService gameService;
+    private final GuestGameService guestGameService;
 
     @Autowired
-    public GameController(GameService gameService) {
+    public GameController(GameService gameService, GuestGameService guestGameService) {
         this.gameService = gameService;
+        this.guestGameService = guestGameService;
     }
 
     @PostMapping("/start")
@@ -108,6 +111,53 @@ public class GameController {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(exception.getMessage());
         } catch (DailyChallengeAlreadyPlayedException exception) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(exception.getMessage());
+        } catch (Exception exception) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error.");
+        }
+    }
+
+    @PostMapping("/guest/start")
+    public ResponseEntity<?> startGuestGame() {
+        try {
+            GameSessionResponseDTO result = this.guestGameService.startGame();
+            return ResponseEntity.ok().body(result);
+        } catch (Exception exception) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error.");
+        }
+    }
+
+    @GetMapping("/guest/sessions/{sessionId}")
+    public ResponseEntity<?> getGuestSession(@PathVariable UUID sessionId) {
+        try {
+            return ResponseEntity.ok(this.guestGameService.getSession(sessionId));
+        } catch (GameSessionNotFoundException exception) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(exception.getMessage());
+        } catch (Exception exception) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error.");
+        }
+    }
+
+    @PostMapping("/guest/sessions/{sessionId}/guess")
+    public ResponseEntity<?> submitGuestGuess(@PathVariable UUID sessionId, @RequestBody GuessRequestDTO data) {
+        try {
+            GuessResultDTO result = this.guestGameService.submitGuess(sessionId, data.guess());
+            return ResponseEntity.ok(result);
+        } catch (InvalidGuessException exception) {
+            return ResponseEntity.badRequest().body(exception.getMessage());
+        } catch (GameSessionNotFoundException exception) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(exception.getMessage());
+        } catch (Exception exception) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error.");
+        }
+    }
+
+    @PostMapping("/guest/sessions/{sessionId}/give-up")
+    public ResponseEntity<?> giveUpGuest(@PathVariable UUID sessionId) {
+        try {
+            GameResponseDTO result = this.guestGameService.giveUp(sessionId);
+            return ResponseEntity.ok(result);
+        } catch (GameSessionNotFoundException exception) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(exception.getMessage());
         } catch (Exception exception) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error.");
         }
