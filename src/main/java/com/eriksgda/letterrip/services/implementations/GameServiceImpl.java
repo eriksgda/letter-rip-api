@@ -454,6 +454,7 @@ public class GameServiceImpl implements GameService {
                 .player(session.getPlayer())
                 .word(session.getWord())
                 .points(points)
+                .normalizedScore(calculateNormalizedScore(points, session.getWord().length()))
                 .status(status)
                 .tries(tries)
                 .guesses(new ArrayList<>(session.getGuesses()))
@@ -518,6 +519,15 @@ public class GameServiceImpl implements GameService {
                 session.getChallengeDate(),
                 session.getChallengeLength()
         );
+    }
+
+    private int calculateNormalizedScore(long points, int wordLength) {
+        long maxPoints = generatePoints(wordLength, 1, wordLength, GameStatus.WIN);
+        if (maxPoints <= 0) {
+            return 0;
+        }
+        long normalized = Math.round(points * 10000.0 / maxPoints);
+        return (int) Math.max(0L, Math.min(10000L, normalized));
     }
 
     private Long generatePoints(Integer guessesLength, Integer tries, Integer wordLength, GameStatus status) {

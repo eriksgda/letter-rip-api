@@ -10,7 +10,6 @@ import com.eriksgda.letterrip.model.game.dto.MatchHistoryResponseDTO;
 import com.eriksgda.letterrip.services.UserService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -127,16 +126,5 @@ public class UserController {
         }  catch (Exception exception) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(exception.getMessage());
         }
-    }
-
-    @GetMapping("leaderboard")
-    public ResponseEntity<?> getLeaderboard(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size
-    ) {
-        Pageable pageable = Pageable.ofSize(size).withPage(page);
-        LeaderboardPageDTO response = this.userService.getLeaderboard(pageable);
-
-        return ResponseEntity.ok().body(response);
     }
 }

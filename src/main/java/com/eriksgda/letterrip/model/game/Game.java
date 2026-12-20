@@ -60,4 +60,8 @@ public class Game {
 
     @Column(name = "challenge_length")
     private Integer challengeLength;
+
+    @Builder.Default
+    @Column(name = "normalized_score", nullable = false)
+    private Integer normalizedScore = 0;
 }

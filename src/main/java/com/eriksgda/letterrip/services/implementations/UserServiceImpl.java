@@ -16,8 +16,6 @@ import com.eriksgda.letterrip.repositories.UserRepository;
 import com.eriksgda.letterrip.services.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -29,6 +27,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -165,26 +164,6 @@ public class UserServiceImpl implements UserService {
         throw new InvalidCredentialsException();
     }
 
-    @Override
-    public LeaderboardPageDTO getLeaderboard(Pageable pageable) {
-        Page<User> usersPage = this.userRepository.findAllByOrderByTotalPointsDesc(pageable);
-
-        List<LeaderboardDTO> leaderboard = usersPage.getContent().stream()
-                .map((user) -> {
-                    PlayerStatusDTO status = getPlayerStatus(user.getId());
-
-                    return LeaderboardDTO.build(user.getUsername(), user.getTotalPoints(), status);
-                }).toList();
-
-        PageDataDTO pagination = PageDataDTO.fromEntity(usersPage);
-
-        return new LeaderboardPageDTO(
-                pagination,
-                leaderboard
-        );
-    }
-
-
     private int calculateCurrentStreak(Set<LocalDate> winDates, ZoneId zone) {
         if (winDates.isEmpty()) {
             return 0;
@@ -251,7 +230,13 @@ public class UserServiceImpl implements UserService {
         int currentStreak = calculateCurrentStreak(winDates, zone);
         int longestStreak = calculateLongestStreak(winDates);
 
-        Integer currentRanking = this.userRepository.countByTotalPointsGreaterThan(currentPlayer.getTotalPoints()) + 1;
+        String username = currentPlayer.getUsername();
+        long rankedAhead = this.userRepository.countRankedAhead(
+                currentPlayer.getTotalPoints(),
+                username.toLowerCase(Locale.ROOT),
+                username
+        );
+        Integer currentRanking = (int) rankedAhead + 1;
 
         Integer averageTriesPerGame = totalGames > 0 ? games.stream().mapToInt(Game::getTries).sum() / totalGames : 0;
         Long bestScore = games.stream().mapToLong(Game::getPoints).max().orElse(0L);
