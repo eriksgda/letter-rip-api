@@ -16,4 +16,4 @@
 
 - [x] Scope and plan (approved in chat)
 - [x] Diff before commit (Code Reviewer approved; Erik: "commit")
-- [ ] Push / PR / merge
+- [x] Push / PR / merge
