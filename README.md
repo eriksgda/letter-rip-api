@@ -140,7 +140,7 @@ Main properties live in `src/main/resources/application.properties`.
 | Variable | Default | Description |
 |---|---|---|
 | `SPRING_PROFILES_ACTIVE` | `dev` | Active profile. Use `prod` for production datasource variables. |
-| `JWT_SECRET` | `default-dev-key` | HMAC secret used to sign tokens. **Change in production.** |
+| `JWT_SECRET` | `default-dev-key` | HMAC secret used to sign tokens. **Required in `prod`; startup fails if it is missing or left at the default value.** |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:4200` | Comma-separated allowed origins. |
 | `DAILY_CHALLENGE_LENGTHS` | `5,7,11,13` | Daily challenge word lengths. Must exist in the daily word file. |
 | `DAILY_CHALLENGE_ZONE` | `America/Sao_Paulo` | Timezone used to define “today”, streaks and daily reset. |
@@ -218,23 +218,28 @@ Invalid/empty files or missing daily pools fail startup fast.
 - Daily challenge sessions are separate from the active free session and from each other.
 - Daily bonuses are idempotent, once per player per day:
   - **First win of the day**: `+100` points (any mode, awarded on a `WIN`).
-  - **All dailies completed**: `+150` points (when every configured daily length is completed that day).
+  - **All dailies completed**: `+150` points (when every configured daily length is completed that day with a `WIN` or `DEFEAT`; a `GIVE_UP` does not count toward the set).
 - Bonus points are added to `totalPoints` only; they are **not** included in game points shown on daily/weekly leaderboards.
 
 ### Game points
 
-For a word of length `L` and `tries` attempts (`guessesLength = L`):
+- Giving up (`GIVE_UP`) always scores `0` points and `normalizedScore = 0`, in free play and daily challenges.
+- Running out of tries (`DEFEAT`) keeps the base points.
+- For a word of length `L` and `tries` attempts (`guessesLength = L`):
 
 ```text
-base = L * 25
-difficultyBonus = 300 if L < 4 or L > 12, else 0
-points = base + difficultyBonus
+if GIVE_UP:
+    points = 0
+else:
+    base = L * 25
+    difficultyBonus = 300 if L < 4 or L > 12, else 0
+    points = base + difficultyBonus
 
-if WIN:
-    points += base
-    remaining = L - tries
-    if remaining > 0:
-        points += round(base * (remaining / L) * 3)
+    if WIN:
+        points += base
+        remaining = L - tries
+        if remaining > 0:
+            points += round(base * (remaining / L) * 3)
 ```
 
 ### Normalized skill score
@@ -246,7 +251,7 @@ maxPoints = points of a first-try win for that word length
 normalizedScore = clamp(round(points * 10000 / maxPoints), 0, 10000)
 ```
 
-A first-try win at any word length scores `10000` (100%). Free-play leaderboards for today/week use this normalized metric.
+A first-try win at any word length scores `10000` (100%). A `GIVE_UP` game scores `0` points, so its normalized score is `0`. Free-play leaderboards for today/week use this normalized metric.
 
 ---
 
@@ -261,13 +266,17 @@ A first-try win at any word length scores `10000` (100%). Free-play leaderboards
 Authorization: Bearer <access_token>
 ```
 
+- Only access tokens (`type=access`) authenticate protected endpoints. Refresh tokens (`type=refresh`) are accepted only by `POST /user/auth/refresh` and return `401` everywhere else.
 - Successful responses use `200 OK` unless noted.
+- Error responses keep the same plain message body shape.
 - Common errors:
-  - `400` — invalid body, invalid guess, invalid pagination/leaderboard params, username already exists.
-  - `401` — missing/invalid/expired token or invalid credentials.
-  - `404` — session, game, daily challenge or user not found.
+  - `400` — invalid request body (malformed JSON, missing body or validation failure), invalid guess, invalid pagination/leaderboard params, username already exists (including duplicate username on update), invalid data.
+  - `401` — missing/invalid/expired access token, refresh token used as access token, or invalid credentials.
+  - `404` — session, game, daily challenge, user or unknown path not found.
+  - `405` — HTTP method not supported.
   - `409` — daily challenge already played.
-  - `500` — unexpected server error.
+  - `415` — unsupported media type.
+  - `500` — unexpected server error (generic message; details stay in server logs).
 - Dates/times are ISO-8601 (e.g. `2026-12-20T15:30:00`); daily dates use the configured game timezone.
 
 ### Key enums
@@ -309,7 +318,7 @@ Response:
 }
 ```
 
-Errors: `400` if the username is already taken.
+Errors: `400` if the username is already taken or the input is invalid (username `3–12` characters, password `6–80` characters).
 
 #### `POST /user/auth/login`
 
@@ -331,7 +340,7 @@ Response:
 }
 ```
 
-Errors: `401` on invalid credentials.
+Errors: `401` on invalid credentials, `400` on invalid input (username `3–12` characters, password `6–80` characters).
 
 #### `POST /user/auth/refresh`
 
@@ -379,7 +388,7 @@ Returns player stats and streak data.
 
 #### `PATCH /user/account/update`
 
-Updates username and password and returns fresh tokens. Validation in the API: username `3–12` characters, password `3–80` characters (the web client requires at least `6` characters, with `6–12` in account settings). Keeping the same username is allowed.
+Updates username and password and returns fresh tokens. Validation in the API: username `3–12` characters, password `6–80` characters (the web client requires at least `6` characters, with `6–12` in account settings). Keeping the same username is allowed; using a username that belongs to another player returns `400`.
 
 Request:
 
@@ -455,7 +464,7 @@ Example:
     {
       "id": "8f64c1f4-7f6a-4c6e-9d1e-2a8b1c3d4e5f",
       "word": "bombardeou",
-      "points": 250,
+      "points": 0,
       "status": "GIVE_UP",
       "tries": 0,
       "guesses": [],
@@ -485,7 +494,7 @@ Returns full details for one match owned by the authenticated player.
   "word": "imaginarei",
   "status": "GIVE_UP",
   "tries": 1,
-  "points": 250,
+  "points": 0,
   "playedIn": "2026-12-20T18:43:00",
   "mode": "FREE",
   "challengeDate": null,
@@ -599,7 +608,7 @@ Errors: `400` invalid word/format, `404` session not found.
 
 #### `POST /game/sessions/{sessionId}/give-up`
 
-Finishes the session as `GIVE_UP` and returns the final `GameResponseDTO` (revealing the word).
+Finishes the session as `GIVE_UP` (0 points) and returns the final `GameResponseDTO` (revealing the word).
 
 ---
 
@@ -845,7 +854,7 @@ src/main/java/com/eriksgda/letterrip
 - The API is stateless; sessions are identified by token/session id, not HTTP sessions.
 - `spring.jpa.show-sql=true` is enabled in the base properties for development visibility.
 - CORS allows `GET`, `POST`, `PATCH`, `DELETE`, `OPTIONS` for configured origins.
-- Public routes are only auth endpoints and `/game/guest/**`; everything else requires authentication.
+- Public routes are only auth endpoints and `/game/guest/**`; `/error` is also allowed for framework error responses. Everything else requires authentication.
 
 ---
 

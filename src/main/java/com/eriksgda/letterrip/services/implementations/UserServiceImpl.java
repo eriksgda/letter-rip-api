@@ -30,7 +30,9 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.InternalAuthenticationServiceException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -111,7 +113,9 @@ public class UserServiceImpl implements UserService {
             var refresh_token = this.tokenService.generateRefreshToken(userDetails.getUser());
 
             return new LoginResponseDTO(access_token, refresh_token);
-        } catch (Exception e) {
+        } catch (InternalAuthenticationServiceException e) {
+            throw e;
+        } catch (AuthenticationException e) {
             throw new InvalidCredentialsException();
         }
     }
