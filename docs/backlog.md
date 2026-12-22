@@ -11,5 +11,7 @@ Owner: Erik. The Planner keeps this list updated only with what Erik said.
 | # | Name | Size | Status | Branch |
 |---|---|---|---|---|
 | 001 | Setup agent workflow docs | Small | Done | - |
+| 002 | API hardening: errors, tokens, validation, give-up 0 points | Medium | review | fix/api-hardening |
+| 003 | Web fixes: modals, auth interceptor, test setup | Medium | review | fix/web-modals-interceptor |
 
 Status: idea, scoping, planned, building, review, waiting approval, done, stopped.

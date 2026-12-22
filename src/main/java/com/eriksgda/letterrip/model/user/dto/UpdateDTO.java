@@ -10,7 +10,7 @@ public record UpdateDTO(
         String newUsername,
 
         @NotBlank(message = "Password cannot be blank.")
-        @Size(min = 3, max = 80, message = "Password must be between 3 and 80 characters.")
+        @Size(min = 6, max = 80, message = "Password must be between 6 and 80 characters.")
         String newPassword
 ) {
 }

@@ -8,6 +8,4 @@ public interface TokenService {
 
     String generateRefreshToken(User data);
     String getUsernameFromRefreshToken(String token);
-
-    boolean isRefreshTokenExpired(String token);
 }

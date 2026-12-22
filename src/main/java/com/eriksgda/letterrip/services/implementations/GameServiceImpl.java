@@ -283,9 +283,7 @@ public class GameServiceImpl implements GameService {
             }
         }
 
-        Set<Integer> playedLengths = gamesByLength.keySet().stream()
-                .filter(this.dailyLengths::contains)
-                .collect(Collectors.toSet());
+        Set<Integer> completedLengths = completedDailyLengths(dailyGames);
         Map<DailyBonusType, DailyBonus> bonusesByType = this.dailyBonusRepository
                 .findAllByPlayer_IdAndBonusDate(playerId, date)
                 .stream()
@@ -299,7 +297,7 @@ public class GameServiceImpl implements GameService {
                 firstWin != null ? firstWin.getPoints() : FIRST_WIN_POINTS,
                 allDailies != null,
                 allDailies != null ? allDailies.getPoints() : ALL_DAILIES_POINTS,
-                playedLengths.size(),
+                completedLengths.size(),
                 this.dailyLengths.size()
         );
 
@@ -429,10 +427,7 @@ public class GameServiceImpl implements GameService {
 
         List<Game> todayDailies = this.gameRepository
                 .findByPlayer_IdAndModeAndChallengeDate(player.getId(), GameMode.DAILY, bonusDate);
-        Set<Integer> completedLengths = todayDailies.stream()
-                .map(Game::getChallengeLength)
-                .filter(length -> length != null && this.dailyLengths.contains(length))
-                .collect(Collectors.toSet());
+        Set<Integer> completedLengths = completedDailyLengths(todayDailies);
 
         if (completedLengths.containsAll(this.dailyLengths)) {
             boolean awarded = this.dailyBonusRepository.insertIfAbsent(
@@ -452,6 +447,14 @@ public class GameServiceImpl implements GameService {
         return GameResponseDTO.fromEntity(savedGame)
                 .withBonuses(awardedBonuses)
                 .withNewAchievements(newAchievements);
+    }
+
+    private Set<Integer> completedDailyLengths(List<Game> dailyGames) {
+        return dailyGames.stream()
+                .filter(game -> !GameStatus.GIVE_UP.equals(game.getStatus()))
+                .map(Game::getChallengeLength)
+                .filter(length -> length != null && this.dailyLengths.contains(length))
+                .collect(Collectors.toSet());
     }
 
     private GameSessionResponseDTO toSessionResponse(GameSession session) {
@@ -480,6 +483,10 @@ public class GameServiceImpl implements GameService {
     }
 
     private Long generatePoints(Integer guessesLength, Integer tries, Integer wordLength, GameStatus status) {
+        if (status == GameStatus.GIVE_UP) {
+            return 0L;
+        }
+
         long basePoints = wordLength * 25L;
 
         long difficultyBonus = (wordLength < 4 || wordLength > 12) ? 300L : 0L;

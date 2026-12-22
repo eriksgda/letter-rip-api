@@ -140,7 +140,7 @@ As propriedades principais ficam em `src/main/resources/application.properties`.
 | Variável | Padrão | Descrição |
 |---|---|---|
 | `SPRING_PROFILES_ACTIVE` | `dev` | Profile ativo. Use `prod` para as variáveis de banco de produção. |
-| `JWT_SECRET` | `default-dev-key` | Segredo HMAC dos tokens. **Altere em produção.** |
+| `JWT_SECRET` | `default-dev-key` | Segredo HMAC dos tokens. **Obrigatório em `prod`; a inicialização falha se estiver ausente ou com o valor padrão.** |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:4200` | Origens permitidas, separadas por vírgula. |
 | `DAILY_CHALLENGE_LENGTHS` | `5,7,11,13` | Tamanhos dos desafios diários. Precisam existir no arquivo de palavras diárias. |
 | `DAILY_CHALLENGE_ZONE` | `America/Sao_Paulo` | Fuso usado para “hoje”, sequências e virada diária. |
@@ -218,23 +218,28 @@ Arquivos inválidos/vazios ou pools diários ausentes impedem a inicialização.
 - As sessões diárias são separadas da sessão livre ativa e entre si.
 - Os bônus diários são idempotentes, uma vez por jogador por dia:
   - **Primeira vitória do dia**: `+100` pontos (qualquer modo, ao vencer).
-  - **Todos os diários concluídos**: `+150` pontos (ao concluir todos os tamanhos diários configurados no dia).
+  - **Todos os diários concluídos**: `+150` pontos (ao concluir todos os tamanhos diários configurados no dia com `WIN` ou `DEFEAT`; `GIVE_UP` não conta para o conjunto).
 - Os bônus entram apenas em `totalPoints`; **não** entram nos pontos de partida dos rankings diários/semanais.
 
 ### Pontos da partida
 
-Para uma palavra de tamanho `L` e `tries` tentativas (`guessesLength = L`):
+- Desistir (`GIVE_UP`) sempre vale `0` pontos e `normalizedScore = 0`, no jogo livre e nos desafios diários.
+- Esgotar as tentativas (`DEFEAT`) mantém os pontos base.
+- Para uma palavra de tamanho `L` e `tries` tentativas (`guessesLength = L`):
 
 ```text
-base = L * 25
-difficultyBonus = 300 se L < 4 ou L > 12, senão 0
-points = base + difficultyBonus
+se GIVE_UP:
+    points = 0
+senão:
+    base = L * 25
+    difficultyBonus = 300 se L < 4 ou L > 12, senão 0
+    points = base + difficultyBonus
 
-se WIN:
-    points += base
-    remaining = L - tries
-    se remaining > 0:
-        points += round(base * (remaining / L) * 3)
+    se WIN:
+        points += base
+        remaining = L - tries
+        se remaining > 0:
+            points += round(base * (remaining / L) * 3)
 ```
 
 ### Pontuação normalizada de habilidade
@@ -246,7 +251,7 @@ maxPoints = pontos de uma vitória na primeira tentativa para aquele tamanho
 normalizedScore = clamp(round(points * 10000 / maxPoints), 0, 10000)
 ```
 
-Uma vitória na primeira tentativa em qualquer tamanho vale `10000` (100%). Os rankings de jogo livre de hoje/semana usam essa métrica.
+Uma vitória na primeira tentativa em qualquer tamanho vale `10000` (100%). Uma partida com `GIVE_UP` vale `0` pontos, então sua pontuação normalizada é `0`. Os rankings de jogo livre de hoje/semana usam essa métrica.
 
 ---
 
@@ -261,13 +266,17 @@ Uma vitória na primeira tentativa em qualquer tamanho vale `10000` (100%). Os r
 Authorization: Bearer <access_token>
 ```
 
+- Apenas tokens de acesso (`type=access`) autenticam endpoints protegidos. Refresh tokens (`type=refresh`) são aceitos somente em `POST /user/auth/refresh` e retornam `401` em qualquer outro endpoint.
 - Respostas de sucesso usam `200 OK`, salvo indicação contrária.
+- Respostas de erro mantêm o mesmo formato de corpo com mensagem simples.
 - Erros comuns:
-  - `400` — corpo inválido, palpite inválido, parâmetros inválidos de paginação/ranking, usuário já existente.
-  - `401` — token ausente/inválido/expirado ou credenciais inválidas.
-  - `404` — sessão, partida, desafio diário ou usuário não encontrado.
+  - `400` — corpo inválido (JSON malformado, corpo ausente ou falha de validação), palpite inválido, parâmetros inválidos de paginação/ranking, usuário já existente (incluindo usuário duplicado na atualização), dados inválidos.
+  - `401` — token de acesso ausente/inválido/expirado, refresh token usado como token de acesso ou credenciais inválidas.
+  - `404` — sessão, partida, desafio diário, usuário ou caminho desconhecido não encontrado.
+  - `405` — método HTTP não suportado.
   - `409` — desafio diário já jogado.
-  - `500` — erro inesperado no servidor.
+  - `415` — tipo de mídia não suportado.
+  - `500` — erro inesperado no servidor (mensagem genérica; detalhes ficam nos logs do servidor).
 - Datas/horas em ISO-8601 (ex.: `2026-12-20T15:30:00`); datas diárias usam o fuso configurado do jogo.
 
 ### Enums principais
@@ -309,7 +318,7 @@ Resposta:
 }
 ```
 
-Erros: `400` se o usuário já existir.
+Erros: `400` se o usuário já existir ou a entrada for inválida (usuário `3–12` caracteres, senha `6–80` caracteres).
 
 #### `POST /user/auth/login`
 
@@ -331,7 +340,7 @@ Resposta:
 }
 ```
 
-Erros: `401` para credenciais inválidas.
+Erros: `401` para credenciais inválidas, `400` para entrada inválida (usuário `3–12` caracteres, senha `6–80` caracteres).
 
 #### `POST /user/auth/refresh`
 
@@ -379,7 +388,7 @@ Retorna estatísticas e sequência do jogador.
 
 #### `PATCH /user/account/update`
 
-Atualiza usuário e senha e retorna novos tokens. Validação da API: usuário `3–12` caracteres, senha `3–80` caracteres (o cliente web exige pelo menos `6` caracteres, com `6–12` nas configurações da conta). Manter o mesmo usuário é permitido.
+Atualiza usuário e senha e retorna novos tokens. Validação da API: usuário `3–12` caracteres, senha `6–80` caracteres (o cliente web exige pelo menos `6` caracteres, com `6–12` nas configurações da conta). Manter o mesmo usuário é permitido; usar um usuário que pertence a outro jogador retorna `400`.
 
 Requisição:
 
@@ -455,7 +464,7 @@ Exemplo:
     {
       "id": "8f64c1f4-7f6a-4c6e-9d1e-2a8b1c3d4e5f",
       "word": "bombardeou",
-      "points": 250,
+      "points": 0,
       "status": "GIVE_UP",
       "tries": 0,
       "guesses": [],
@@ -485,7 +494,7 @@ Retorna os detalhes completos de uma partida do jogador autenticado.
   "word": "imaginarei",
   "status": "GIVE_UP",
   "tries": 1,
-  "points": 250,
+  "points": 0,
   "playedIn": "2026-12-20T18:43:00",
   "mode": "FREE",
   "challengeDate": null,
@@ -599,7 +608,7 @@ Erros: `400` palavra/formato inválido, `404` sessão não encontrada.
 
 #### `POST /game/sessions/{sessionId}/give-up`
 
-Finaliza a sessão como `GIVE_UP` e retorna o `GameResponseDTO` final (revelando a palavra).
+Finaliza a sessão como `GIVE_UP` (0 pontos) e retorna o `GameResponseDTO` final (revelando a palavra).
 
 ---
 
@@ -845,7 +854,7 @@ src/main/java/com/eriksgda/letterrip
 - A API é stateless; sessões são identificadas por token/id de sessão, não por sessão HTTP.
 - `spring.jpa.show-sql=true` está habilitado nas propriedades base para desenvolvimento.
 - O CORS permite `GET`, `POST`, `PATCH`, `DELETE`, `OPTIONS` para as origens configuradas.
-- As únicas rotas públicas são as de autenticação e `/game/guest/**`; todo o restante exige autenticação.
+- As únicas rotas públicas são as de autenticação e `/game/guest/**`; `/error` também é permitido para respostas de erro do framework. Todo o restante exige autenticação.
 
 ---
 
