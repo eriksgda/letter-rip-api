@@ -50,6 +50,7 @@ public class SecurityConfigurations {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/error").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/health").permitAll()
                         .requestMatchers(HttpMethod.POST, "/user/auth/login", "/user/auth/register", "/user/auth/refresh").permitAll()
                         .requestMatchers(HttpMethod.POST, "/game/guest/start").permitAll()
                         .requestMatchers(HttpMethod.GET, "/game/guest/sessions/*").permitAll()

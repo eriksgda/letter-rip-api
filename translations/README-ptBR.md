@@ -20,6 +20,7 @@ A API é stateless: requisições autenticadas usam tokens JWT de acesso e refre
 - [Regras do jogo e pontuação](#regras-do-jogo-e-pontuação)
 - [Convenções da API](#convenções-da-api)
 - [Referência da API](#referência-da-api)
+  - [Verificação de saúde](#verificação-de-saúde)
   - [Autenticação](#autenticação)
   - [Conta](#conta)
   - [Sessões de jogo livre](#sessões-de-jogo-livre)
@@ -30,6 +31,7 @@ A API é stateless: requisições autenticadas usam tokens JWT de acesso e refre
 - [Banco de dados e migrações](#banco-de-dados-e-migrações)
 - [Estrutura do projeto](#estrutura-do-projeto)
 - [Desenvolvimento](#desenvolvimento)
+- [Implantação (Railway, grátis)](#implantação-railway-grátis)
 - [Repositórios relacionados](#repositórios-relacionados)
 - [Licença](#licença)
 
@@ -140,6 +142,7 @@ As propriedades principais ficam em `src/main/resources/application.properties`.
 | Variável | Padrão | Descrição |
 |---|---|---|
 | `SPRING_PROFILES_ACTIVE` | `dev` | Profile ativo. Use `prod` para as variáveis de banco de produção. |
+| `PORT` | `8080` | Porta HTTP em que a API escuta. O Railway injeta automaticamente. |
 | `JWT_SECRET` | `default-dev-key` | Segredo HMAC dos tokens. **Obrigatório em `prod`; a inicialização falha se estiver ausente ou com o valor padrão.** |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:4200` | Origens permitidas, separadas por vírgula. |
 | `DAILY_CHALLENGE_LENGTHS` | `5,7,11,13` | Tamanhos dos desafios diários. Precisam existir no arquivo de palavras diárias. |
@@ -291,6 +294,14 @@ Authorization: Bearer <access_token>
 ---
 
 ## Referência da API
+
+### Verificação de saúde
+
+#### `GET /health`
+
+Endpoint público (não exige token). Retorna `200 OK` com o corpo em texto simples `ok`. Não acessa o banco de dados, então continua respondendo enquanto o banco acorda. Outros métodos HTTP em `/health` exigem autenticação.
+
+---
 
 ### Autenticação
 
@@ -852,9 +863,54 @@ src/main/java/com/eriksgda/letterrip
 ### Observações
 
 - A API é stateless; sessões são identificadas por token/id de sessão, não por sessão HTTP.
-- `spring.jpa.show-sql=true` está habilitado nas propriedades base para desenvolvimento.
+- `spring.jpa.show-sql=true` está habilitado nas propriedades base para desenvolvimento; o profile `prod` define `false`.
 - O CORS permite `GET`, `POST`, `PATCH`, `DELETE`, `OPTIONS` para as origens configuradas.
-- As únicas rotas públicas são as de autenticação e `/game/guest/**`; `/error` também é permitido para respostas de erro do framework. Todo o restante exige autenticação.
+- As únicas rotas públicas são `GET /health`, os endpoints de autenticação e `/game/guest/**`; `/error` também é permitido para respostas de erro do framework. Todo o restante exige autenticação.
+
+---
+
+## Implantação (Railway, grátis)
+
+A API roda no Railway Free com um serviço Postgres do Railway no mesmo projeto. O frontend é hospedado separadamente como site estático. O Railway faz o build com Railpack, então o `Dockerfile` do repositório não é usado e nenhum arquivo de configuração do Railway é commitado. O serviço escuta na porta `PORT` injetada pelo Railway e mantém as configurações padrão de memória da JVM.
+
+### Variáveis de ambiente obrigatórias
+
+| Variável | Valor |
+|---|---|
+| `SPRING_PROFILES_ACTIVE` | `prod` |
+| `JWT_SECRET` | Obrigatório em `prod`; a inicialização falha se estiver ausente, em branco ou com o valor padrão. |
+| `PG_HOST` | Host do PostgreSQL (pode referenciar o serviço Postgres do Railway). |
+| `PG_PORT` | Porta do PostgreSQL. |
+| `PG_DATABASE` | Nome do banco. |
+| `DATABASE_USERNAME` | Usuário do banco. |
+| `DATABASE_PASSWORD` | Senha do banco. |
+| `CORS_ALLOWED_ORIGINS` | Origens permitidas, separadas por vírgula; defina a URL do frontend publicado. |
+| `PORT` | Opcional. Padrão `8080`. O Railway injeta automaticamente. |
+
+### Verificação de saúde
+
+`GET /health` retorna `200` com corpo `ok` sem autenticação e sem acessar o banco de dados. Use `/health` como caminho de health check no Railway. As rotas protegidas continuam retornando `401` sem token (por exemplo `GET /game/active`). O log de SQL fica desligado em `prod` (`spring.jpa.show-sql=false`).
+
+### Passos de implantação
+
+1. Crie um projeto no Railway a partir do repositório do GitHub `eriksgda/letter-rip-api`, branch `main`. O Railway faz o build com Railpack e inicia a aplicação.
+2. Adicione um serviço Postgres no mesmo projeto.
+3. Defina as variáveis do serviço da API conforme a tabela acima, referenciando as variáveis do serviço Postgres nos valores `PG_*` e `DATABASE_*`.
+4. Gere um domínio público para o serviço da API.
+5. Defina o caminho de health check como `/health`.
+6. Depois de publicar o frontend, defina `CORS_ALLOWED_ORIGINS` com a URL dele.
+7. Verifique:
+   - `GET https://<domínio>/health` retorna `200` e `ok`.
+   - `GET https://<domínio>/game/active` retorna `401` sem token.
+   - `POST https://<domínio>/game/guest/start` retorna `200`.
+
+### Limites do plano grátis
+
+- Os serviços dormem após 5–10 minutos ociosos e fazem cold start na próxima requisição.
+- 0,5 GB de RAM por serviço. O primeiro deploy usou cerca de 390 MiB com os padrões da JVM; `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=40` pode ser definido como variável se a memória ficar apertada.
+- Crédito mensal de $5. Se acabar, os serviços pausam até o próximo ciclo de cobrança.
+- As sessões de convidado ficam em memória e são zeradas ou perdidas quando o serviço dorme ou reinicia.
+- Pouco tráfego deve caber no crédito; não há garantia sob carga.
 
 ---
 
