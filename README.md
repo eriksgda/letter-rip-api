@@ -20,6 +20,7 @@ The API is stateless: authenticated requests use JWT access tokens and refresh t
 - [Game rules and scoring](#game-rules-and-scoring)
 - [API conventions](#api-conventions)
 - [API reference](#api-reference)
+  - [Health check](#health-check)
   - [Authentication](#authentication)
   - [Account](#account)
   - [Free play sessions](#free-play-sessions)
@@ -30,6 +31,7 @@ The API is stateless: authenticated requests use JWT access tokens and refresh t
 - [Database and migrations](#database-and-migrations)
 - [Project structure](#project-structure)
 - [Development](#development)
+- [Deployment (Railway, free)](#deployment-railway-free)
 - [Related repositories](#related-repositories)
 - [License](#license)
 
@@ -140,6 +142,7 @@ Main properties live in `src/main/resources/application.properties`.
 | Variable | Default | Description |
 |---|---|---|
 | `SPRING_PROFILES_ACTIVE` | `dev` | Active profile. Use `prod` for production datasource variables. |
+| `PORT` | `8080` | HTTP port the API listens on. Railway injects it automatically. |
 | `JWT_SECRET` | `default-dev-key` | HMAC secret used to sign tokens. **Required in `prod`; startup fails if it is missing or left at the default value.** |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:4200` | Comma-separated allowed origins. |
 | `DAILY_CHALLENGE_LENGTHS` | `5,7,11,13` | Daily challenge word lengths. Must exist in the daily word file. |
@@ -291,6 +294,14 @@ Authorization: Bearer <access_token>
 ---
 
 ## API reference
+
+### Health check
+
+#### `GET /health`
+
+Public endpoint (no token required). Returns `200 OK` with the plain text body `ok`. It does not touch the database, so it still responds while the database is waking up. Other HTTP methods on `/health` require authentication.
+
+---
 
 ### Authentication
 
@@ -852,9 +863,54 @@ src/main/java/com/eriksgda/letterrip
 ### Notes
 
 - The API is stateless; sessions are identified by token/session id, not HTTP sessions.
-- `spring.jpa.show-sql=true` is enabled in the base properties for development visibility.
+- `spring.jpa.show-sql=true` is enabled in the base properties for development visibility; the `prod` profile sets it to `false`.
 - CORS allows `GET`, `POST`, `PATCH`, `DELETE`, `OPTIONS` for configured origins.
-- Public routes are only auth endpoints and `/game/guest/**`; `/error` is also allowed for framework error responses. Everything else requires authentication.
+- Public routes are only `GET /health`, auth endpoints and `/game/guest/**`; `/error` is also allowed for framework error responses. Everything else requires authentication.
+
+---
+
+## Deployment (Railway, free)
+
+The API runs on Railway Free with a Railway Postgres service in the same project. The frontend is hosted separately as a static site. Railway builds the app with Railpack, so the repository `Dockerfile` is not used and no Railway config file is committed. The service listens on the `PORT` Railway injects and keeps the JVM default memory settings.
+
+### Required environment variables
+
+| Variable | Value |
+|---|---|
+| `SPRING_PROFILES_ACTIVE` | `prod` |
+| `JWT_SECRET` | Required in `prod`; startup fails if missing, blank or left at the default value. |
+| `PG_HOST` | PostgreSQL host (can reference the Railway Postgres service). |
+| `PG_PORT` | PostgreSQL port. |
+| `PG_DATABASE` | Database name. |
+| `DATABASE_USERNAME` | Database user. |
+| `DATABASE_PASSWORD` | Database password. |
+| `CORS_ALLOWED_ORIGINS` | Comma-separated allowed origins; set it to the deployed frontend URL. |
+| `PORT` | Optional. Defaults to `8080`. Railway injects it automatically. |
+
+### Health check
+
+`GET /health` returns `200` with body `ok` without authentication and without touching the database. Use `/health` as the Railway health check path. Protected routes still return `401` without a token (for example `GET /game/active`). SQL logging is disabled in `prod` (`spring.jpa.show-sql=false`).
+
+### Deploy steps
+
+1. Create a Railway project from the GitHub repository `eriksgda/letter-rip-api`, branch `main`. Railway builds with Railpack and starts the app.
+2. Add a Postgres service in the same project.
+3. Set the API service variables from the table above, referencing the Postgres service variables for the `PG_*` and `DATABASE_*` values.
+4. Generate a public domain for the API service.
+5. Set the health check path to `/health`.
+6. After the frontend is deployed, set `CORS_ALLOWED_ORIGINS` to its URL.
+7. Verify:
+   - `GET https://<domain>/health` returns `200` and `ok`.
+   - `GET https://<domain>/game/active` returns `401` without a token.
+   - `POST https://<domain>/game/guest/start` returns `200`.
+
+### Free plan limits
+
+- Services sleep after 5–10 minutes idle and cold-start on the next request.
+- 0.5 GB RAM per service. The first deploy used about 390 MiB with JVM defaults; `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=40` can be set as a variable if memory ever gets tight.
+- $5 monthly credit. If it runs out, services pause until the next billing cycle.
+- Guest sessions are kept in memory and reset or get lost when the service sleeps or restarts.
+- Low traffic should fit the credit; it is not guaranteed under load.
 
 ---
 
